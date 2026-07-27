@@ -1,35 +1,92 @@
-const chatForm = document.getElementById("chat-form");
-const userInput = document.getElementById("user-input");
-const messages = document.getElementById("messages");
+const chatForm = document.getElementById('chat-form');
+const userInput = document.getElementById('user-input');
+const messages = document.getElementById('messages');
 
-chatForm.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const text = userInput.value;
-  appendMessage("user", text);
-  userInput.value = "";
-  const response = await getGPTResponse(text);
-  appendMessage("bot", response);
-});
+// Tambah pesan ke chat
+function addMessage(text, sender) {
+    const msg = document.createElement('div');
+    msg.classList.add('message', sender);
 
-function appendMessage(sender, text) {
-  const div = document.createElement("div");
-  div.classList.add("message", sender);
-  div.textContent = `${sender === 'user' ? 'Kamu' : 'Bot'}: ${text}`;
-  messages.appendChild(div);
-  messages.scrollTop = messages.scrollHeight;
+    // Pisahkan kode block
+    const codeRegex = /```(?:\w*)\n([\s\S]*?)```/gm;
+    const matches = [...text.matchAll(codeRegex)];
+
+    if (matches.length > 0) {
+        let lastIndex = 0;
+        matches.forEach(match => {
+            const beforeCode = text.substring(lastIndex, match.index);
+            if (beforeCode.trim()) addNumberedParagraphs(beforeCode, msg);
+
+            const codeBlock = document.createElement('code');
+            codeBlock.textContent = match[1].trim();
+            msg.appendChild(codeBlock);
+
+            lastIndex = match.index + match[0].length;
+        });
+
+        const afterCode = text.substring(lastIndex);
+        if (afterCode.trim()) addNumberedParagraphs(afterCode, msg);
+
+    } else {
+        addNumberedParagraphs(text, msg);
+    }
+
+    messages.appendChild(msg);
+    messages.scrollTop = messages.scrollHeight;
 }
 
-async function getGPTResponse(message) {
-  try {
-    const res = await fetch("/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message }),
+// Fungsi bantu memisahkan nomor menjadi baris
+function addNumberedParagraphs(text, container) {
+    const lines = text.split(/(\d+\.\s)/).filter(line => line.trim() !== '');
+    let currentLine = '';
+    lines.forEach(line => {
+        if (/^\d+\./.test(line)) {
+            if (currentLine) {
+                const p = document.createElement('p');
+                p.textContent = currentLine.trim();
+                container.appendChild(p);
+            }
+            currentLine = line;
+        } else {
+            currentLine += line;
+        }
     });
-
-    const data = await res.json();
-    return data.reply;
-  } catch (err) {
-    return "❌ Gagal menghubungi server.";
-  }
+    if (currentLine) {
+        const p = document.createElement('p');
+        p.textContent = currentLine.trim();
+        container.appendChild(p);
+    }
 }
+
+// Fungsi untuk kirim pesan ke server
+async function sendMessageToServer(message) {
+    try {
+        const res = await fetch('/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message })
+        });
+        const data = await res.json();
+        return data.reply;
+    } catch (err) {
+        console.error(err);
+        return 'Terjadi kesalahan, coba lagi.';
+    }
+}
+
+// Event submit form
+chatForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const message = userInput.value.trim();
+    if (!message) return;
+
+    // Tambah pesan user
+    addMessage(message, 'user');
+    userInput.value = '';
+
+    // Kirim ke server
+    let reply = await sendMessageToServer(message);
+
+    // Tambah pesan bot
+    addMessage(reply, 'bot');
+});
