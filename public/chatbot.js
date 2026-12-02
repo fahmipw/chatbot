@@ -58,6 +58,16 @@ function addNumberedParagraphs(text, container) {
     }
 }
 
+// Tampilkan indikator bot sedang mengetik (3 titik), kembalikan elemennya
+function showTyping() {
+    const typing = document.createElement('div');
+    typing.classList.add('message', 'bot', 'typing');
+    typing.innerHTML = '<span class="dot"></span><span class="dot"></span><span class="dot"></span>';
+    messages.appendChild(typing);
+    messages.scrollTop = messages.scrollHeight;
+    return typing;
+}
+
 // Fungsi untuk kirim pesan ke server
 async function sendMessageToServer(message) {
     try {
@@ -84,8 +94,14 @@ chatForm.addEventListener('submit', async (e) => {
     addMessage(message, 'user');
     userInput.value = '';
 
-    // Kirim ke server
-    let reply = await sendMessageToServer(message);
+    // Tampilkan indikator mengetik selagi menunggu balasan
+    const typingEl = showTyping();
+    let reply;
+    try {
+        reply = await sendMessageToServer(message);
+    } finally {
+        typingEl.remove();
+    }
 
     // Tambah pesan bot
     addMessage(reply, 'bot');
