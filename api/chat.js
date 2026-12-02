@@ -4,11 +4,18 @@ const SYSTEM_PROMPT = 'Kamu adalah asisten AI yang sopan, jelas, dan selalu memb
 const PRIMARY_MODEL = 'gemini-3.8-flash';
 const FALLBACK_MODEL = 'gemini-3.6-flash';
 
-function isModelNotFound(err) {
-  if (!err) return false;
-  if (err.status === 404) return true;
+// Coba model fallback untuk semua error KECUALI key yang salah: model lain
+// tidak akan membantu kalau key-nya sendiri ditolak (400/401/403).
+// 404 (model pensiun), 429/503 (overload/rate limit), timeout dan network
+// error semuanya layak dicoba ke model fallback.
+function shouldTryFallback(err) {
+  if (!err) return true;
+  if (err.status === 400 || err.status === 401 || err.status === 403) return false;
   const msg = String(err.message || '').toLowerCase();
-  return msg.includes('not found') || msg.includes('not supported') || msg.includes('does not exist');
+  if (msg.includes('api key not valid') || msg.includes('api_key_invalid') ||
+      msg.includes('api key expired') || msg.includes('permission denied') ||
+      msg.includes('unauthenticated')) return false;
+  return true;
 }
 
 async function askGemini(apiKey, userMessage) {
@@ -21,13 +28,13 @@ async function askGemini(apiKey, userMessage) {
         systemInstruction: SYSTEM_PROMPT,
         generationConfig: { maxOutputTokens: 300, temperature: 0.7 },
       });
-      const result = await model.generateContent(userMessage, { timeout: 8000 });
+      const result = await model.generateContent(userMessage, { timeout: 6000 });
       const reply = result.response.text().trim();
       return reply || 'Maaf, saya tidak bisa merespon saat ini.';
     } catch (err) {
       lastErr = err;
       console.error(`Gemini ${modelName} error:`, err && err.message ? err.message : err);
-      if (isModelNotFound(err)) continue; // coba model fallback
+      if (shouldTryFallback(err)) continue; // coba model fallback
       throw err;
     }
   }
